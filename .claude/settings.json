@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(psql -c \"CREATE USER mailsetu WITH PASSWORD 'mailsetu_local' SUPERUSER;\")",
+      "Bash(psql -c \"CREATE DATABASE mailsetu_dev OWNER mailsetu;\")"
+    ]
+  }
+}

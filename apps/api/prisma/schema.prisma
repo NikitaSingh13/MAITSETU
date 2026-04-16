@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── USERS ────────────────────────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  plan      Plan     @default(FREE)
+  gstin     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apiKeys       ApiKey[]
+  domains       Domain[]
+  emails        Email[]
+  usage         Usage[]
+  templates     Template[]
+  ownedOrgs     Organization[]  @relation("OrgOwner")
+  orgMemberships OrgMember[]
+  payments      Payment[]
+
+  @@index([email])
+}
+
+enum Plan {
+  FREE
+  STARTER
+  GROWTH
+}
+
+// ─── API KEYS ─────────────────────────────────────────────
+model ApiKey {
+  id     String    @id @default(cuid())
+  name   String
+  key    String    @unique
+  userId String
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId  String?
+  org    Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  active    Boolean   @default(true)
+  lastUsed  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([key])
+  @@index([userId])
+  @@index([orgId])
+}
+
+// ─── DOMAINS ──────────────────────────────────────────────
+model Domain {
+  id         String       @id @default(cuid())
+  domain     String       @unique
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status     DomainStatus @default(PENDING)
+  dkimTokens String[]
+  createdAt  DateTime     @default(now())
+  verifiedAt DateTime?
+
+  @@index([userId])
+  @@index([domain])
+}
+
+enum DomainStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+// ─── EMAILS ───────────────────────────────────────────────
+model Email {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId   String?
+  fromAddress String
+  toAddresses String[]
+  subject     String
+  templateId  String?
+  template    Template?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  status      EmailStatus @default(QUEUED)
+  createdAt   DateTime    @default(now())
+  sentAt      DateTime?
+  openedAt    DateTime?
+  clickedAt   DateTime?
+  bouncedAt   DateTime?
+  errorMsg    String?
+
+  @@index([userId])
+  @@index([messageId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([templateId])
+}
+
+enum EmailStatus {
+  QUEUED
+  SENDING
+  DELIVERED
+  OPENED
+  CLICKED
+  BOUNCED
+  COMPLAINED
+  FAILED
+}
+
+// ─── USAGE ────────────────────────────────────────────────
+model Usage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month     String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, month])
+  @@index([userId])
+}
+
+// ─── TEMPLATES ────────────────────────────────────────────
+model Template {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  subject   String
+  html      String?
+  text      String?
+  variables String[] // list of variable names like ["firstName","orderId"]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  emails Email[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+// ─── ORGANIZATIONS ────────────────────────────────────────
+model Organization {
+  id        String      @id @default(cuid())
+  name      String
+  slug      String      @unique
+  ownerId   String
+  owner     User        @relation("OrgOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  plan      Plan        @default(FREE)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  members OrgMember[]
+  apiKeys ApiKey[]
+  payments Payment[]
+
+  @@index([ownerId])
+  @@index([slug])
+}
+
+model OrgMember {
+  id        String   @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      OrgRole  @default(MEMBER)
+  invitedAt DateTime @default(now())
+  joinedAt  DateTime?
+
+  @@unique([orgId, userId])
+  @@index([userId])
+  @@index([orgId])
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+// ─── PAYMENTS ─────────────────────────────────────────────
+model Payment {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId           String?
+  org             Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  razorpayOrderId String        @unique
+  razorpayPaymentId String?
+  amount          Int           // in paise (₹499 = 49900)
+  currency        String        @default("INR")
+  status          PaymentStatus @default(CREATED)
+  plan            Plan
+  createdAt       DateTime      @default(now())
+  paidAt          DateTime?
+
+  @@index([userId])
+  @@index([razorpayOrderId])
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUNDED
+}
